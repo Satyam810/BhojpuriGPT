@@ -1,0 +1,36 @@
+<svg width="960" height="220" viewBox="0 0 960 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BhojpuriGPT Data Filtering Funnel">
+  <rect width="960" height="220" rx="14" fill="#0d1117" stroke="#30363d"/>
+  <text x="480" y="34" text-anchor="middle" fill="#f0f6fc" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700">Data Curation &amp; Packing Pipeline (386,032 Raw → 45,473 Train Blocks)</text>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="12" text-anchor="middle">
+    <rect x="24" y="65" width="135" height="86" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="91" y="95" fill="#f0f6fc" font-weight="700">Raw Corpus</text>
+    <text x="91" y="118" fill="#93c5fd">386,032 docs</text>
+    <text x="91" y="136" fill="#8b949e" font-size="10">NFC + HTML + URLs</text>
+
+    <rect x="176" y="65" width="140" height="86" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="246" y="95" fill="#f0f6fc" font-weight="700">Quality &amp; Rep</text>
+    <text x="246" y="118" fill="#fcd34d">357,246 docs</text>
+    <text x="246" y="136" fill="#8b949e" font-size="10">Devanagari &gt;50%</text>
+
+    <rect x="333" y="65" width="140" height="86" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="403" y="95" fill="#f0f6fc" font-weight="700">Outliers &amp; Exact</text>
+    <text x="403" y="118" fill="#fcd34d">355,125 docs</text>
+    <text x="403" y="136" fill="#8b949e" font-size="10">≤4,957 chars + dedup</text>
+
+    <rect x="490" y="65" width="145" height="86" rx="8" fill="#161b22" stroke="#30363d"/>
+    <text x="562" y="95" fill="#f0f6fc" font-weight="700">MinHash LSH</text>
+    <text x="562" y="118" fill="#6ee7b7">344,299 docs</text>
+    <text x="562" y="136" fill="#8b949e" font-size="10">-10,826 near-dups</text>
+
+    <rect x="652" y="65" width="135" height="86" rx="8" fill="#161b22" stroke="#3b82f6"/>
+    <text x="719" y="95" fill="#f0f6fc" font-weight="700">90/5/5 Split</text>
+    <text x="719" y="118" fill="#93c5fd">309,869 train</text>
+    <text x="719" y="136" fill="#8b949e" font-size="10">17,214 / 17,216</text>
+
+    <rect x="804" y="65" width="132" height="86" rx="8" fill="#161b22" stroke="#10b981"/>
+    <text x="870" y="95" fill="#f0f6fc" font-weight="700">Packed 768</text>
+    <text x="870" y="118" fill="#6ee7b7">45,473 blocks</text>
+    <text x="870" y="136" fill="#8b949e" font-size="10">34.92M train tokens</text>
+  </g>
+  <text x="480" y="190" text-anchor="middle" fill="#8b949e" font-family="Segoe UI, Arial, sans-serif" font-size="12">12K Byte-Level BPE trained strictly on the 309,869-doc training split</text>
+</svg>
