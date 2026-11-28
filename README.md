@@ -1,175 +1,255 @@
+> **भोजपुरी भाषा बहुत**
+>
+> भोजपुरी भाषा बहुते बड़हन किस्मत में बा. एह रूप से, आ प्रकृति
+> दुनों से जुड़ल लोग, चाहे उ लोग आपन-आपन सभ्यो आधार पर
+> प्रमाण पत्रिका से हो सकेला.
+
+<sub>Unedited output from a 6M-parameter model I trained from random initialization on 35M Bhojpuri tokens. The grammar is mostly right. The meaning drifts. That is roughly where things stand.</sub>
+
 # BhojpuriGPT
 
-**Pretraining a Bhojpuri language model from scratch — a research walkthrough of the LLM lifecycle.**
+One experiment in pretraining a Bhojpuri causal language model from scratch, on my own corpus.
+Stage 1 of the lifecycle. Stages 2–5 are not built yet.
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)](requirements.txt)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-EE4C2C?style=flat-square)](requirements.txt)
-[![Transformers](https://img.shields.io/badge/Transformers-5.0%2B-FFD21E?style=flat-square)](requirements.txt)
-[![Code License](https://img.shields.io/badge/Code-Apache%202.0-blue?style=flat-square)](LICENSE)
-[![Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-Satyam810%2FBhojpuriCorpus-yellow?style=flat-square)](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus)
-[![Status](https://img.shields.io/badge/Status-Research%20%7C%20Stage%201%20(Pretraining)-orange?style=flat-square)](#llm-lifecycle-roadmap)
+[![Code: Apache-2.0](https://img.shields.io/badge/Code-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![Dataset](https://img.shields.io/badge/Dataset-Satyam810%2FBhojpuriCorpus-yellow?style=flat-square)](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus)
+[![Status](https://img.shields.io/badge/Stage_1-Pretraining-teal?style=flat-square)](#where-this-sits-in-the-lifecycle)
 
 ---
 
-## TL;DR
+## The run in numbers
 
-| Model | Params | Train Tokens | Test Loss / PPL | Hardware | Status |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| `LlamaForCausalLM` (random init) | **~6.0M** | **34,923,264** (`45,473 × 768`) | **2.1355 / 8.46** (12K vocab) | Tesla T4 (15.6 GB) | Base LM (stopped at step 7,250 / 21,330) |
-
-> **Scope:** This repository documents a single from-scratch pretraining experiment on [`Satyam810/BhojpuriCorpus`](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus) ([GitHub docs](https://github.com/Satyam810/BhojpuriCorpus)). It is a **research and educational walkthrough**, not a finished assistant or production model.
-
----
-
-## Why This Project
-
-Bhojpuri (`bho`, Devanagari script) is spoken by tens of millions of people yet lacks open, reproducible pretraining baselines. Building on [BhojpuriCorpus](https://github.com/Satyam810/BhojpuriCorpus), this project tests how far a small (~6.0M) decoder-only Transformer trained from random initialization gets on ~35M curated Bhojpuri tokens—and documents every step of the LLM lifecycle honestly, including what failed or stopped early.
-
----
-
-## LLM Lifecycle Roadmap
-
-```mermaid
-flowchart LR
-    A["1. Data Curation\n[DONE]"] --> B["2. Tokenizer\n[DONE]"]
-    B --> C["3. Architecture\n[DONE]"]
-    C --> D["4. Pretraining\n[DONE v1]"]
-    D --> E["5. Evaluation\n[DONE v1]"]
-    E --> F["6. Continual Pretraining\n[PLANNED]"]
-    F --> G["7. SFT\n[PLANNED]"]
-    G --> H["8. Alignment\n[PLANNED]"]
-    H --> I["9. Deployment\n[PLANNED]"]
+```
+6.0M params · 34.9M tokens · 12K BPE vocab · Tesla T4 · ~1 h 39 min
+Test perplexity 8.46 · Test loss 2.1355 · Train/val gap 0.002
+Stopped at step 7,250 of a planned 21,330 (epoch 5 of 15)
 ```
 
-| Stage | Status | What It Does & Why It Matters |
-| :--- | :--- | :--- |
-| **1. Data Curation** | **DONE** | Filter noise, deduplicate, and split `90/5/5` before tokenizing to prevent leakage ([`src/data_prep.py`](src/data_prep.py)) |
-| **2. Tokenizer** | **DONE** | Train a 12K byte-level BPE tokenizer strictly on the train split ([`src/train_tokenizer.py`](src/train_tokenizer.py)) |
-| **3. Architecture** | **DONE** | Size a LLaMA-style causal LM (~6.0M) to match the corpus budget ([`src/config.py`](src/config.py)) |
-| **4. Pretraining** | **DONE (v1)** | Next-token prediction from random init on 34.92M tokens ([`src/train.py`](src/train.py)) |
-| **5. Evaluation** | **DONE (v1)** | Measure held-out test perplexity and inspect qualitative generations ([`src/evaluate.py`](src/evaluate.py)) |
-| **6. Continual Pretraining** | **PLANNED** | Initialize from a small Hindi checkpoint instead of random weights |
-| **7. Supervised Fine-Tuning** | **PLANNED** | Train on Bhojpuri instruction/response pairs to follow user requests |
-| **8. Alignment** | **PLANNED** | Preference tuning (DPO/RLHF) for helpfulness and safety |
-| **9. Deployment** | **PLANNED** | Quantization, serving, and public Hugging Face weights release |
-
-See [`docs/LIFECYCLE.md`](docs/LIFECYCLE.md) for a plain-language walkthrough of each stage.
+That perplexity is token-level against a 12K vocabulary, so it is not directly comparable to numbers reported against larger tokenizers.  The train/val gap of 0.002 says the model is not overfitting. The early stop says it is not done learning either.
 
 ---
 
-## Data Pipeline
+## What went into the model
 
-![Data Curation Pipeline](assets/pipeline.svg)
+I started with 386,032 documents from [`Satyam810/BhojpuriCorpus`](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus) ([GitHub docs](https://github.com/Satyam810/BhojpuriCorpus)) and ran five cleaning passes before the data touched a tokenizer.
 
-| Stage | Rule / Threshold | Documents Remaining | Rationale |
-| :--- | :--- | :---: | :--- |
-| Raw Corpus | `Satyam810/BhojpuriCorpus` | **386,032** | Starting multi-source corpus |
-| Quality Filter | NFC, HTML/URL/citation strip, len `≥20`, Devanagari `≥50%`, word len `≤25` | **357,651** | Remove boilerplate, non-Devanagari, and corrupted tokens |
-| Repetition Filter | Unique word ratio `≥0.30` (for docs `>15` words) | **357,246** | Drop degenerate repetitive loops |
-| Length Outliers | Drop `>99.5`th percentile (`~4,957` chars) | **355,459** | Prevent extreme-length documents from skewing batches |
-| Exact Dedup | Lowercased whitespace-collapsed exact match | **355,125** | Remove identical strings |
-| MinHash Near-Dedup | 3-word shingles, `64` perms, Jaccard threshold `0.75` (`-10,826`) | **344,299** | Remove templated/near-duplicate web pages |
-| `90/5/5` Split & Pack | `309,869` train / `17,214` val / `17,216` test → `768`-token blocks | **45,473 / 2,529 / 2,492 blocks** | Split *before* tokenizing/packing to prevent leakage |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/data_funnel.png">
+  <img src="assets/data_funnel.png" alt="Data cleaning funnel" width="680">
+</picture>
 
----
+<sub>Generated by <a href="tools/gen_data_funnel.py"><code>tools/gen_data_funnel.py</code></a></sub>
 
-## Tokenizer
+Each pass and what it catches:
 
-* **Type & Vocab:** Byte-level BPE, `vocab_size=12,000`, `min_frequency=5`, special tokens `[PAD]`, `[UNK]`, `[BOS]`, `[EOS]`.
-* **Design Rationale:** Byte-level BPE guarantees zero `<unk>` tokens on Devanagari text while keeping the `12,000 × 256` embedding table (~3.07M params) proportional to a 34.92M-token corpus.
-* **Measured Fertility (tokens/word):** *Not yet measured* (run `src/evaluate.py` / tokenizer inspection on the saved split to compute).
+1. **Quality filter** (→ 357,651): normalize to NFC, strip HTML entities / URLs / bracket citations, then drop anything under 20 characters, below 50% Devanagari, or containing words longer than 25 characters. This removes boilerplate stubs, romanized text, and corrupted tokens.
+2. **Repetition filter** (→ 357,246): for documents longer than 15 words, require at least 30% unique words. Catches copy-paste loops and auto-generated lists.
+3. **Length outlier removal** (→ 355,459): drop above the 99.5th percentile (~4,957 characters). A few mega-documents were concatenated scraping artifacts.
+4. **Exact deduplication** (→ 355,125): lowercased, whitespace-collapsed string match.
+5. **MinHash near-dedup** (→ 344,299): 3-word shingles, 64 permutations, Jaccard threshold 0.75. Removed 10,826 templated pages that survived exact dedup.
 
----
-
-## Architecture
-
-![BhojpuriGPT Architecture](assets/architecture.svg)
-
-* **Model:** `LlamaForCausalLM` (`hidden=256`, `intermediate=704`, `4` layers, `8` attention heads, `4` KV heads via GQA, RoPE `θ=10,000`, RMSNorm, SwiGLU, `attention_dropout=0.1`, `max_position_embeddings=768`, `tie_word_embeddings=True`).
-* **Why LLaMA-style:** Modern pre-norm (`RMSNorm`), gated MLP (`SwiGLU`), `RoPE`, and `GQA` offer strong parameter efficiency; tying input/output embeddings saves ~3.07M parameters (~51% of the ~6.0M total).
-* **Tokens-per-Parameter:** **5.8** (`34.92M / 6.0M`), below the ~20:1 Chinchilla guideline due to corpus size constraints. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Split 90/5/5 *before* tokenizing, so there is zero leakage between train, val, and test. After packing into 768-token blocks: **45,473** train / **2,529** val / **2,492** test, totaling **34,923,264** training tokens.
 
 ---
 
-## Training Setup & Reproducibility
+## The tokenizer
 
-* **Hardware & Precision:** Google Colab Tesla T4 (`15.6 GB` VRAM), `fp16=True`, `gradient_checkpointing=True`, `seed=42`.
-* **Optimizer & Schedule:** `adamw_torch`, `lr=2e-4`, cosine decay, `warmup_steps=0.05` (5%, `transformers` v5), `weight_decay=0.1`, `max_grad_norm=1.0`.
-* **Batch & Eval:** `per_device_train_batch_size=8 × gradient_accumulation_steps=4` (effective batch `32`), eval/save every `250` steps, `EarlyStoppingCallback(patience=4, threshold=0.01)`.
+Byte-level BPE, trained on the train split only. Vocabulary of 12,000 tokens, minimum frequency 5, with four special tokens: `[PAD]`, `[UNK]`, `[BOS]`, `[EOS]`.
 
----
+Byte-level means the tokenizer never produces an `<unk>` on Devanagari text. The tradeoff is that rare characters get split into multi-byte sequences, which uses up context window on infrequent scripts. For a Bhojpuri-only model this matters less than it would for a multilingual one.
 
-## Results
+The 12K vocabulary was sized so the embedding table (12,000 × 256 = 3.07M parameters) stays proportional to a ~35M token corpus. A larger vocab on this budget would waste capacity on embeddings that never get enough gradient signal to train.
 
-![BhojpuriGPT Training Curves](assets/loss_curves.png)
-
-* **Run Outcome:** Stopped at **step 7,250** of a planned **21,330** (epoch ~5/15).
-* **Losses & Perplexity:** Final train loss **2.138** · Final val loss **2.140** (gap `0.002`) · Held-out test loss **2.1355** · Held-out test perplexity **8.46**.
-* **Test Bits-Per-Character (BPC) & Downstream Benchmarks:** *Not yet measured* (token-level perplexity `8.46` is tied to the 12K BPE vocabulary and is not directly comparable across different tokenizers).
-* **Honest Diagnostic Finding:** Validation loss was still decreasing by `~0.006` per 250-step eval when `EarlyStoppingCallback(early_stopping_threshold=0.01)` halted training. The model is **undertrained / capacity-limited**, not converged and not overfit. See [`docs/EXPERIMENT_LOG.md`](docs/EXPERIMENT_LOG.md).
+Fertility (tokens per word) and characters per token: `[TODO: measure on the test split with the saved tokenizer]`.
 
 ---
 
-## Sample Generations
+## How the parameters break down
 
-Unedited outputs from the saved notebook (`temperature=0.8`, `top_p=0.9`, `repetition_penalty=1.2`, `max_new_tokens=120`). *Note: No toxicity filtering was applied to the corpus or generator; one `"गंगा नदी एगो"` sample in the notebook that cut off mid-vulgar-word is omitted here.*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/param_breakdown.png">
+  <img src="assets/param_breakdown.png" alt="Parameter breakdown donut" width="420">
+</picture>
 
-| Prompt | Model Output (Unedited) |
-| :--- | :--- |
-| `भोजपुरी भाषा बहुत` | `भोजपुरी भाषा बहुते बड़हन किस्मत में बा. एह रूप से, आ प्रकृति दुनों से जुड़ल लोग, चाहे उ लोग आपन-आपन सभ्यो आधार पर प्रमाण पत्रिका से हो सकेला.` |
-| `हमरा गाँव में` | `हमरा गाँव में संबोधन के शिक्षा व्यवस्था देवे के चाहीं.` |
-| `पटना शहर भारत के` | `पटना शहर भारत के बिहार राज्य में एक ठो कसबा बाटे।` |
-| `महात्मा गाँधी के जन्म` | `महात्मा गाँधी के जन्मोत्सव में कहलें कि पृथ्वी पर एह समाज में विकास के बढ़ावा देवे खातिर तुरते बा, एही से कवनों तरह के कल्याण आ नौसेना के रूप में ले सकेला.` |
+<sub>Generated by <a href="tools/gen_param_breakdown.py"><code>tools/gen_param_breakdown.py</code></a></sub>
 
-* **What works:** Natural Bhojpuri morphology, suffixes (`बहुते`, `देवे के चाहीं`, `बाटे`), and locally grammatical clauses.
-* **What fails:** Long-range coherence breaks down, and factual claims hallucinate (e.g., describing Patna as a small town / *कसबा*, or drifting into unrelated nouns like *नौसेना*).
+| Component | Params | Share | Calculation |
+|:---|---:|---:|:---|
+| Embeddings (tied) | 3,072,000 | 51.0% | 12,000 × 256 |
+| MLP × 4 layers | 2,162,688 | 35.9% | 3 × (256 × 704) × 4 |
+| Attention × 4 layers | 786,432 | 13.1% | (Q + K + V + O) × 4 |
+| RMSNorm | 2,304 | <0.1% | (2 × 256) × 4 + 256 |
+| **Total** | **6,023,424** | | |
 
----
+Half the model is the embedding table. That is a known consequence of tying input and output embeddings at this scale. The alternative (untied, 6.1M → 9.1M params) would double the embedding cost without enough data to train it.
 
-## Limitations & Roadmap
+The model is a standard `LlamaForCausalLM`: 4 layers, hidden dimension 256, intermediate 704, 8 attention heads with 4 KV heads (grouped-query attention), RoPE with theta 10,000, RMSNorm, SwiGLU activations, attention dropout 0.1, context length 768.
 
-* **Limitations:** Undertrained (stopped at step 7,250/21,330), tiny scale (6.0M params, 12K vocab), `CC BY-NC-SA 4.0` training data, no safety/toxicity filtering, no downstream benchmarks, and single run/seed (`42`). See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
-* **Next Steps:**
-  * [ ] Rerun with `early_stopping_threshold=0.0` (or larger patience) to complete the full 15-epoch cosine schedule
-  * [ ] Continual pretraining from a small Hindi checkpoint on `BhojpuriCorpus`
-  * [ ] Larger vocab / model size ablations & downstream Bhojpuri evaluation
-  * [ ] SFT on Bhojpuri instruction data & public weights release on Hugging Face (`[TODO: HF weights link once uploaded]`)
+Tokens per parameter: **5.8** overall, **11.8** per non-embedding parameter. Chinchilla scaling says you want ~20 tokens per parameter. I had the data for about a third of that.
 
 ---
 
-## Quickstart
+## The loss curve, annotated
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/annotated_loss_curve.png">
+  <img src="assets/annotated_loss_curve.png" alt="Annotated training loss curve" width="720">
+</picture>
+
+<sub>Generated by <a href="tools/gen_annotated_loss.py"><code>tools/gen_annotated_loss.py</code></a></sub>
+
+Training ran on a Tesla T4 for about 1 hour 39 minutes (~1.23 iterations/second). AdamW with learning rate 2e-4, cosine schedule, 5% warmup, weight decay 0.1, effective batch size 32 (8 × 4 gradient accumulation), fp16, gradient checkpointing, seed 42.
+
+The run ended at step 7,250 of a planned 21,330. Here is what happened: I set `EarlyStoppingCallback(patience=4, threshold=0.01)`, meaning training stops if validation loss does not improve by at least 0.01 for four consecutive evaluations (every 250 steps). By step 6,000 the model was still improving, but at ~0.006 per evaluation interval. That was real progress, just slower than my threshold demanded. The cosine schedule was barely into its second quarter.
+
+Final numbers:
+
+- **Train loss:** 2.138
+- **Val loss:** 2.140 (gap: 0.002)
+- **Test loss:** 2.1355
+- **Test perplexity:** 8.46
+
+The near-zero train/val gap rules out overfitting. The steady downward slope at termination means the model had not finished learning. It is undertrained, not broken.
+
+---
+
+## Seven generations, with notes
+
+All outputs are unedited, sampled with temperature 0.8, top-p 0.9, repetition penalty 1.2, max 120 new tokens. I ran 8 prompts total; one produced a vulgar fragment and is omitted.
+
+**1.** `भोजपुरी भाषा बहुत` → भोजपुरी भाषा बहुते बड़हन किस्मत में बा. एह रूप से, आ प्रकृति दुनों से जुड़ल लोग, चाहे उ लोग आपन-आपन सभ्यो आधार पर प्रमाण पत्रिका से हो सकेला.
+
+Good morphology (*बहुते*, *जुड़ल*, *सकेला*). Grammatically plausible sentences. Meaning wanders after the first clause.
+
+**2.** `हमरा गाँव में` → हमरा गाँव में संबोधन के शिक्षा व्यवस्था देवे के चाहीं.
+
+Short, coherent, and structurally correct Bhojpuri. The possessive *के* and modal *चाहीं* are used properly.
+
+**3.** `एक दिन के बात बा` → एक दिन के बात बाद में खुलेआम भीड़ जुटल बा.
+
+Locally grammatical. Reads like a news snippet fragment.
+
+**4.** `राम आ सीता` → राम आ सीतामढ़ी में पिछला दौर के भोजपुरी पट्टी पटना जंक्शन के दुसरका हैदराबाद चहुँप गइल.
+
+The model fused "सीता" with "सीतामढ़ी" (a real city), then strung together real place names without coherent logic. Classic small-model geographic hallucination.
+
+**5.** `पटना शहर भारत के` → पटना शहर भारत के बिहार राज्य में एक ठो कसबा बाटे।
+
+Grammatically correct Bhojpuri sentence. Factually wrong: Patna is a state capital, not a small town (*कसबा*). The model learned the sentence structure for geographic descriptions but not the facts.
+
+**6.** `महात्मा गाँधी के जन्म` → महात्मा गाँधी के जन्मोत्सव में कहलें कि पृथ्वी पर एह समाज में विकास के बढ़ावा देवे खातिर तुरते बा, एही से कवनों तरह के कल्याण आ नौसेना के रूप में ले सकेला.
+
+Starts plausibly, then drifts from development (*विकास*) to navy (*नौसेना*) for no discernible reason.
+
+**7.** `भोजपुरी भाषा के इतिहास` → भोजपुरी भाषा के इतिहास से लोग आ आपन मान्यता देला।
+
+Terse and grammatical. The sentiment ("people give their recognition") makes approximate sense.
+
+The pattern across all seven: Bhojpuri inflection and word order are mostly correct. Local coherence holds for about one sentence. Factual accuracy and long-range planning break down. That is consistent with what 6M parameters and 35M tokens can learn.
+
+---
+
+## What I got wrong
+
+These are decisions I would change if I were restarting:
+
+1. **Early-stopping threshold too tight.** A threshold of 0.01 halted a run that was still learning at 0.006 per eval. Next time: `threshold=0.0` (or just `patience=8`), and let the cosine schedule finish. This was the single biggest mistake in the experiment.
+
+2. **No warmup tuning.** I used 5% warmup without testing alternatives. For a model this small, 2–3% warmup might have let the initial steep descent cover more ground.
+
+3. **No learning-rate sweep.** 2e-4 was a reasonable starting point for a LLaMA-style model, but I ran only one value. Even a quick sweep over {1e-4, 2e-4, 5e-4} would have told me whether the schedule was landing in a good basin.
+
+4. **Single seed.** The result sits on seed 42 alone. Without a second run, I cannot say how much variance there is in the final perplexity.
+
+5. **No toxicity filtering on the corpus.** One of eight test generations contained a vulgar word. The corpus includes unfiltered web text, and the model reproduced it. A production pipeline would need at minimum a blocklist filter, ideally a classifier pass.
+
+6. **Tokens-per-parameter ratio of 5.8.** The Chinchilla guideline suggests ~20. I knew going in that the corpus was small relative to the model, but I chose to keep the architecture and document the undertrained outcome rather than shrink the model to 2M parameters.
+
+---
+
+## Where this sits in the lifecycle
+
+<img src="assets/lifecycle.svg" alt="LLM lifecycle stage map" width="100%">
+
+<sub>Generated by <a href="tools/gen_lifecycle.py"><code>tools/gen_lifecycle.py</code></a></sub>
+
+This repo covers the first five stages. The last four are planned, not built.
+
+What comes next, concretely:
+
+- **Rerun pretraining** with `early_stopping_threshold=0.0` to let the cosine schedule complete all 15 epochs. This is the first priority.
+- **Continual pretraining** from a small Hindi checkpoint instead of random init. Bhojpuri and Hindi share script and significant vocabulary; starting from Hindi weights should produce noticeably more fluent output for the same data budget.
+- **Supervised fine-tuning (SFT)** on Bhojpuri instruction-response pairs to turn the base model into something that follows requests.
+- **Alignment** (DPO or RLHF) for safety and helpfulness. The vulgar generation is reason enough.
+
+---
+
+## Reproduce the run
 
 ```bash
 git clone https://github.com/Satyam810/BhojpuriGPT.git
 cd BhojpuriGPT
 pip install -r requirements.txt
 
-# 1. Clean, deduplicate, and split BhojpuriCorpus (pass --exclude-nc for commercial-safe data)
+# Clean, deduplicate, and split the corpus
 python -m src.data_prep --project-dir outputs
 
-# 2. Train 12K BPE tokenizer on raw_train
+# Train a 12K BPE tokenizer on the train split
 python -m src.train_tokenizer --project-dir outputs
 
-# 3. Train, evaluate, and generate (or run notebooks/BhojpuriGPT_Full_Training_v2.ipynb on Colab)
+# Pretrain (fix the early-stopping bug for a full run)
 python -m src.train --project-dir outputs --early-stop-threshold 0.0
+
+# Evaluate on held-out test
 python -m src.evaluate --project-dir outputs
+
+# Generate text
 python -m src.generate --model-dir outputs/final_model --prompt "भोजपुरी भाषा बहुत"
 ```
 
+Or open [`notebooks/BhojpuriGPT_Full_Training_v2.ipynb`](notebooks/BhojpuriGPT_Full_Training_v2.ipynb) in Google Colab with a T4 runtime. The notebook saves all intermediate data to Drive and resumes automatically if the session disconnects.
+
+<details>
+<summary>Experiment 2: full cosine schedule</summary>
+
+Change one line in the notebook:
+
+```python
+early_stop = EarlyStoppingCallback(
+    early_stopping_patience=EARLY_STOP_PATIENCE,
+    early_stopping_threshold=0.0   # was 0.01
+)
+```
+
+This lets training run all 21,330 steps. Expected wall-clock on a T4: ~4–5 hours.
+
+</details>
+
 ---
 
-## Licensing, Citation & Contact
+## Licensing
 
-* **Code:** Apache License 2.0 ([`LICENSE`](LICENSE)).
-* **Model Weights:** This run used `INCLUDE_NC_LICENSED_SOURCES = True`, which includes `CC BY-NC-SA 4.0` sources (`jnu_bhltr`, `iit_bhu`; ~22% of `BhojpuriCorpus`). Resulting weights should be treated as **non-commercial and ShareAlike-affected** (see [`MODEL_LICENSE_NOTE.md`](MODEL_LICENSE_NOTE.md)). Set `INCLUDE_NC_LICENSED_SOURCES = False` (or `--exclude-nc`) to train without `CC BY-NC-SA 4.0` sources. *(Not legal advice.)*
+**Code** in this repository is released under the [Apache License 2.0](LICENSE).
+
+**Model weights** from this run used `INCLUDE_NC_LICENSED_SOURCES = True`, which includes two CC BY-NC-SA 4.0 sources (`jnu_bhltr`, `iit_bhu`, together ~22% of `BhojpuriCorpus`). Those weights should be treated as **non-commercial and ShareAlike-affected**. Set `--exclude-nc` (or `INCLUDE_NC_LICENSED_SOURCES = False`) to train on only the permissively licensed portion. See [`MODEL_LICENSE_NOTE.md`](MODEL_LICENSE_NOTE.md) for details.
+
+This is not legal advice.
+
+---
+
+## Citation
 
 ```bibtex
 @misc{kumar2026bhojpurigpt,
   author       = {Satyam Kumar},
-  title        = {BhojpuriGPT: Pretraining a Bhojpuri Language Model from Scratch},
+  title        = {{BhojpuriGPT}: Pretraining a Bhojpuri Language Model from Scratch},
   year         = {2026},
   howpublished = {\url{https://github.com/Satyam810/BhojpuriGPT}}
 }
 ```
 
-* **Author:** Satyam Kumar — GitHub: [@Satyam810](https://github.com/Satyam810) · Dataset: [Satyam810/BhojpuriCorpus](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus)
+---
+
+**Author:** Satyam Kumar · [GitHub](https://github.com/Satyam810) · Dataset: [`Satyam810/BhojpuriCorpus`](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus) ([docs](https://github.com/Satyam810/BhojpuriCorpus))
+
+[YOUR INPUT: add your email, Twitter/X handle, or personal site link here if you want people to contact you]
