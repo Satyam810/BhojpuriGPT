@@ -250,6 +250,4 @@ This is not legal advice.
 
 ---
 
-**Author:** Satyam Kumar · [GitHub](https://github.com/Satyam810) · Dataset: [`Satyam810/BhojpuriCorpus`](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus) ([docs](https://github.com/Satyam810/BhojpuriCorpus))
-
-[YOUR INPUT: add your email, Twitter/X handle, or personal site link here if you want people to contact you]
+**Author:** Satyam Kumar · [GitHub](https://github.com/Satyam810) · [LinkedIn](https://www.linkedin.com/in/satyamlpu/) · [satyamvatsa810@gmail.com](mailto:satyamvatsa810@gmail.com) · Dataset: [`Satyam810/BhojpuriCorpus`](https://huggingface.co/datasets/Satyam810/BhojpuriCorpus) ([docs](https://github.com/Satyam810/BhojpuriCorpus))
