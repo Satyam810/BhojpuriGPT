@@ -1,0 +1,10 @@
+# Core ML & Transformers (v5+ required for rope_parameters and float warmup_steps)
+torch>=2.2.0
+transformers>=5.0.0
+datasets>=2.18.0
+tokenizers>=0.19.0
+accelerate>=0.30.0
+datasketch>=1.6.4
+numpy>=1.26.0
+matplotlib>=3.8.0
+tensorboard>=2.16.0

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use BhojpuriGPT or its training code in your research, please cite it as below."
+authors:
+  - family-names: Kumar
+    given-names: Satyam
+title: "BhojpuriGPT: Pretraining a Bhojpuri Language Model from Scratch"
+version: 0.1.0
+date-released: 2026-11-29
+repository-code: "https://github.com/Satyam810/BhojpuriGPT"
+license: Apache-2.0
+keywords:
+  - bhojpuri
+  - low-resource-nlp
+  - language-modeling
+  - pretraining
+  - llama
+  - indic-nlp
