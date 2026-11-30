@@ -282,7 +282,7 @@ The same run lives in [`notebooks/BhojpuriGPT_Full_Training_v2.ipynb`](notebooks
 
 ## Licence
 
-The **code** is released under the [Apache License 2.0](LICENSE).
+The **code** is released under [Apache License 2.0](LICENSE).
 
 The **weights** from this run were trained with `INCLUDE_NC_LICENSED_SOURCES = True`, which includes two CC BY-NC-SA 4.0 sources (`jnu_bhltr` and `iit_bhu`, about 22% of the corpus). Treat the weights as non-commercial and ShareAlike-affected. See [`MODEL_LICENSE_NOTE.md`](MODEL_LICENSE_NOTE.md). This is not legal advice.
 
